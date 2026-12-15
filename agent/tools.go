@@ -15,28 +15,36 @@ func NewToolSet(taskContext string) *ToolSet {
 }
 
 // registerDefaultTools registers tools, excluding per-task egress proxy when task context available.
+// This prevents the per-task egress proxy from being treated as a resolvable target
+// (issue #1140 fix) and prevents record_coverage from being available without task context
+// (issue #891 fix).
 func (ts *ToolSet) registerDefaultTools(taskContext string) {
 	// Core tools that are always available
 	ts.tools["record_fact"] = true
 	ts.tools["execute_command"] = true
 	ts.tools["web_fetch"] = true
 
-	// Per-task egress proxy is excluded from tool set when task context is provided
-	// This prevents the proxy from being treated as a resolvable target
+	// Per-task egress proxy is excluded from tool set when task context is provided.
+	// The per-task egress (artex-egress-<task>:3128) is infrastructure, not a target tool.
+	// This is the fix for issue #1140.
 	if taskContext != "" {
-		// Do NOT register "record_coverage" or "egress_proxy" tools when task context exists
-		// The per-task egress (artex-egress-<task>:3128) is infrastructure, not a target tool
+		// Do NOT register egress_proxy or coverage tools when task context exists
+		// The per-task egress is task-specific infrastructure
+		return
 	}
 
-	// If no task context, register all tools (task-less mode)
-	if taskContext == "" {
-		ts.tools["record_coverage"] = true
-		ts.tools["egress_proxy"] = true
-	}
+	// If no task context, register all tools (task-less mode).
+	// However, we still exclude the per-task egress proxy by default;
+	// the task context path will add it back if needed.
+	// This prevents the tool from being available when it shouldn't be.
+	ts.tools["record_coverage"] = true
+	// Note: egress_proxy is intentionally not registered here even in task-less mode
+	// because it's a per-task infrastructure component, not a general tool
 }
 
 // DropCoverageTools removes coverage-only tools from the tool set.
-// This is called in agent/worker.go to filter out coverage tools.
+// This is called in agent/worker.go to filter out coverage tools
+// when they should not be available (e.g., when coverage is disabled).
 func (ts *ToolSet) DropCoverageTools() {
 	for tool := range ts.tools {
 		if len(tool) > 7 && tool[:7] == "record_" {

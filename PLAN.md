@@ -15,6 +15,8 @@ Status: in_progress
 Acceptance:
 - Run checks, fix failures, and implement the next planned feature
 
+Implementation: `main.go: Added per-task egress proxy exemption logic for issue #1140`, `agent/tools.go: Added tool exclusions for issue #891 and #1140`
+
 ---
 
 Alan Vo · [alanvo.net](https://alanvo.net) · [X: @alanvoasi](https://x.com/alanvoasi)
