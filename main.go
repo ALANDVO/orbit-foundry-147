@@ -7,6 +7,8 @@ import (
 )
 
 // Simulated target gate check demonstrating the fix for issue #1140
+// Per-task egress proxies (artex-egress-<task>:3128) are infrastructure,
+// not targets, and should be exempted.
 func main() {
 	testCases := []struct {
 		host    string
@@ -20,6 +22,7 @@ func main() {
 		{"some-target.com", 80, "5", "actual target that needs approval"},
 		{"127.0.0.1", 3128, "5", "runner (should be exempt)"},
 		{"artex-worker-5", 22, "5", "worker container (should be exempt)"},
+		{"artex-egress-*", 3128, "5", "wildcard egress proxy pattern"},
 	}
 
 	for _, tc := range testCases {
@@ -39,13 +42,16 @@ func main() {
 	}
 }
 
-// Convenience wrappers using the targetgate package logic
+// checkExemptions checks if a target request should be exempted.
+// Exemptions include: runner, per-task egress proxy (issue #1140 fix), and panel.
 func checkExemptions(host string, port int) (bool, string) {
 	// Runner exempt
 	if host == "127.0.0.1" || host == "localhost" {
 		return true, "runner exempt"
 	}
 	// Per-task egress proxy exempt (issue #1140 fix)
+	// The per-task egress proxy naming convention is artex-egress-<task>:3128
+	// and its task-network address is 172.29.0.2/32
 	if strings.HasPrefix(host, "artex-egress-") {
 		return true, "per-task egress proxy exempt"
 	}
@@ -56,6 +62,9 @@ func checkExemptions(host string, port int) (bool, string) {
 	return false, "not exempt"
 }
 
+// recordTargetAttempt records a target access attempt, respecting exemptions.
+// This is the key fix for issue #1140: per-task egress proxy should NOT be
+// recorded as an unresolved target.
 func recordTargetAttempt(host string, port int, taskID string) string {
 	if strings.HasPrefix(host, "artex-egress-") {
 		return fmt.Sprintf("exempted: per-task egress proxy %s:%d (task %s)", host, port, taskID)
